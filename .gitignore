@@ -1,4 +1,6 @@
-﻿# OS junk
+# Build artifacts are distributed through GitHub Releases, not the repo
+anyto3d-*.apk
+
+# OS junk
 .DS_Store
 Thumbs.db
-

@@ -1,82 +1,86 @@
-# anyto3d — Quest 3 实时 2D→3D 立体窗口
+# anyto3d — real-time 2D→3D window for Quest 3
 
-把 Quest 3 里任意一个 2D 窗口**实时变成带深度的立体画面**：系统级 MediaProjection 采集一个窗口，
-用 ZipDepth 深度模型估计每帧深度，按深度给左右眼做视差位移（gather warp + occlusion），
-侧并排（SBS）送进 Horizon OS 的立体表面合成；再用 GPU 运动补偿插帧把 30fps 的画面补到 90Hz。
+[简体中文](README.zh-CN.md)
 
-> 状态：**原型 / 实验性**。在 Quest 3（Horizon OS，SDK 207+）上实测通过，未上架、未做多设备验证。
+Turn any 2D window on Quest 3 into a **depth-enabled stereo picture in real time**: system-level MediaProjection
+captures a single window, the ZipDepth depth model estimates per-frame depth, each eye gets a depth-based
+parallax displacement (gather warp + occlusion), and the result is sent side-by-side (SBS) into Horizon OS's
+stereo surface composition; GPU motion-compensated frame interpolation then lifts the 30 fps source to 90 Hz.
 
-## 效果（实测，Quest 3）
+> Status: **prototype / experimental**. Tested on Quest 3 (Horizon OS, SDK 207+). Not in any store; not tested on other devices.
 
-| 指标 | 数值 |
+## Results (measured on Quest 3)
+
+| Metric | Value |
 |---|---|
-| 采集 / 输出 | 1600×900@30fps 采集（源窗口上限）→ 90Hz 渲染（draws≈160/2s） |
-| 深度模型 | ZipDepth 512×288 fp16，LiteRT GPU delegate，20 次/秒，推理 ~19–21 ms |
-| 深度时间滤波 | 每 texel 平均 τ=30ms，归一化范围 τ=150ms，2–98 百分位 robust range |
-| 视差 | separation = 0.6% 画面宽（Moonlight XR "Balanced" 档）；边缘 8px 淡出 |
-| occlusion | 每眼 offset map（512×288，RG 双通道）+ 2 步牛顿迭代 |
-| 每帧 GPU | draw ≈ 11 ms（含 motion），motion ≈ 7.5–8.5 ms |
+| Capture / output | 1600×900@30 fps capture (source window limit) → 90 Hz render (draws ≈ 160 / 2 s) |
+| Depth model | ZipDepth 512×288 fp16, LiteRT GPU delegate, 20/s, inference ~19–21 ms |
+| Depth temporal filter | per-texel mean τ=30 ms, range normalization τ=150 ms, 2–98 percentile robust range |
+| Parallax | separation = 0.6% of frame width (Moonlight XR "Balanced"); 8 px edge fade |
+| Occlusion | per-eye offset map (512×288, RG two channels) + 2-step Newton iteration |
+| Per-frame GPU | draw ≈ 11 ms (incl. motion), motion ≈ 7.5–8.5 ms |
 
-## 怎么用
+## Usage
 
-1. 安装 `anyto3d-0.1-debug.apk`：`adb install -r anyto3d-0.1-debug.apk`
-2. 在头显的应用库里启动 **「anyto3d」**，按提示允许「屏幕录制 / 投屏」授权（选**单个应用**）
-3. 选中的 2D 窗口会被采集，并显示成立体窗口（SBS，左右眼各半）
+1. Download `anyto3d-0.1-debug.apk` from [Releases](https://github.com/zhaochiqi-lgtm/anyto3d-quest3/releases) and install it: `adb install -r anyto3d-0.1-debug.apk`
+2. Launch **anyto3d** from the headset app library and grant the screen-recording / casting permission when prompted (choose **a single app**)
+3. The selected 2D window is captured and shown as a stereo window (SBS, half per eye)
 
-也可以用 adb 直接启动：
+You can also start it from adb:
 ```
 adb shell am start -n dev.dsh.stereowindow/.StereoMirrorActivity
 ```
 
-## 实现概览
+## Implementation overview
 
 ```
 MediaProjection (single-app) → ImageReader 1600x900 RGBA
-   ├─ GLSurfaceView 每 tick（90Hz）：smoothmotion-core 运动补偿插帧 → 主 shader 逐眼视差 warp → SBS 屏幕
-   └─ 独立线程（20/s）：ZipDepth 512x288 (LiteRT GPU) → depthTau 滤波 → robust range → 256 深度字节流
-                         → GL: offset map（occlusion gather）→ warp 用
+   ├─ GLSurfaceView every tick (90Hz): smoothmotion-core motion-compensated interpolation → main shader per-eye parallax warp → SBS screen
+   └─ separate thread (20/s): ZipDepth 512x288 (LiteRT GPU) → depthTau filter → robust range → 256-level depth byte stream
+                         → GL: offset map (occlusion gather) → used by warp
 ```
 
-- `StereoMirrorActivity.java` — 全部主逻辑：采集、深度流水线、GL renderer、warp/offset shader。
-- `CaptureFgService.java` — Android 14 要求的 `mediaProjection` 前台服务。
-- 深度模型 `assets/zipdepth_512x288_fp16.tflite`（Quest 3 GPU 档）+ `zipdepth_256_int8dr.tflite`（CPU 回退）。
-- 视差/滤波数值来自 [Moonlight XR](https://github.com/Gilleece/moonlight-android-xr) 的实现与源码（见 `docs/`）。
-- 运动补偿插帧用 [smoothmotion-core](https://github.com/Ivorisnoob/smoothmotion-android) 的本地补丁 AAR
-  （`app/libs/smoothmotion-core-0.1.0-fixed.aar`，修了 Adreno 740 上 SEARCH shader 越界编译失败）。
+- `StereoMirrorActivity.java` — all main logic: capture, depth pipeline, GL renderer, warp/offset shaders.
+- `CaptureFgService.java` — the `mediaProjection` foreground service required by Android 14.
+- Depth models: `assets/zipdepth_512x288_fp16.tflite` (Quest 3 GPU path) + `zipdepth_256_int8dr.tflite` (CPU fallback).
+- Parallax / filter values follow the implementation and source of [Moonlight XR](https://github.com/Gilleece/moonlight-android-xr) (see `docs/`).
+- Motion-compensated interpolation uses a locally patched [smoothmotion-core](https://github.com/Ivorisnoob/smoothmotion-android) AAR
+  (`app/libs/smoothmotion-core-0.1.0-fixed.aar`; fixes a SEARCH shader out-of-bounds compile failure on Adreno 740).
 
-### 关键常量（StereoMirrorActivity.java 顶部）
+### Key constants (top of StereoMirrorActivity.java)
 
-| 常量 | 值 | 说明 |
+| Constant | Value | Meaning |
 |---|---|---|
-| `PARALLAX_AMOUNT` | 0.5 | 1.0 = 1.2% 全幅视差；0.5 = 0.6%（与 Moonlight Balanced 对齐） |
-| `DEPTH_RATE_GPU` | 20 | 次/秒（时间判定，非按帧） |
-| `DEPTH_TAU_MS` / `RANGE_TAU_MS` | 30 / 150 | 深度时间平均 / 归一化范围平滑 |
-| `EDGE_FADE_PX` / `SRC_INSET_PX` | 8 / 0.5 | warp 边缘淡出 / 采样内缩 |
+| `PARALLAX_AMOUNT` | 0.5 | 1.0 = 1.2% full-frame parallax; 0.5 = 0.6% (matches Moonlight Balanced) |
+| `DEPTH_RATE_GPU` | 20 | times per second (time-based, not per frame) |
+| `DEPTH_TAU_MS` / `RANGE_TAU_MS` | 30 / 150 | depth temporal average / normalized-range smoothing |
+| `EDGE_FADE_PX` / `SRC_INSET_PX` | 8 / 0.5 | warp edge fade / sampling inset |
 
-## 构建
+## Build
 
-要求：JDK 17、Android SDK（compileSdk 36、build-tools 35）、Gradle 8.13。
-仓库**不含** gradle wrapper：用系统 Gradle 8.13 执行。
+Requirements: JDK 17, Android SDK (compileSdk 36, build-tools 35), Gradle 8.13.
+The repository has **no** Gradle wrapper: use a system Gradle 8.13.
 
 ```
 cd source/stereowindow
 gradle assembleDebug
-# 产物: app/build/outputs/apk/debug/app-debug.apk
+# output: app/build/outputs/apk/debug/app-debug.apk
 ```
 
-依赖：`com.meta.metavr:metavr-os-jsdk:207`（compileOnly，Horizon OS 立体表面 API）、
-`org.tensorflow:tensorflow-lite(-gpu)(-gpu-api):2.16.1`、`kotlin-stdlib:2.2.10`、本地 AAR。
+Dependencies: `com.meta.metavr:metavr-os-jsdk:207` (compileOnly, Horizon OS stereo surface API),
+`org.tensorflow:tensorflow-lite(-gpu)(-gpu-api):2.16.1`, `kotlin-stdlib:2.2.10`, plus the local AAR.
 
-## 目录
+## Layout
 
 ```
-stereowindow-release/
-├─ anyto3d-0.1-debug.apk   # 已构建的成品 APK（SHA256 见下）
-├─ README.md
+anyto3d-quest3/
+├─ README.md / README.zh-CN.md
 ├─ docs/
-│   ├─ perf_findings.md          # 性能/移植排查记录（实测数据）
-│   └─ moonlight_xr_tuning_notes.md  # Moonlight XR 可借鉴参数笔记
-└─ source/stereowindow/         # 可独立构建的最小源码工程
+│   ├─ perf_findings.md               # performance / porting notes (measured data)
+│   ├─ moonlight_xr_tuning_notes.md   # Moonlight XR parameter notes
+│   ├─ THIRD_PARTY_NOTICES.md
+│   └─ licenses/zipdepth_LICENSE.txt
+└─ source/stereowindow/               # minimal, self-contained buildable project
    ├─ settings.gradle / build.gradle / gradle.properties
    └─ app/
       ├─ build.gradle
@@ -84,25 +88,26 @@ stereowindow-release/
       └─ src/main/{AndroidManifest.xml, assets/*.tflite, java/…, res/…}
 ```
 
-## 已知限制 / 未完成
+The APK is distributed through **Releases** (not committed to the repo).
 
-- **声音**：3D 窗口不发声。Quest 3 的「窗口中的空间音频」会把 2D 源窗口的声音按它的位置（侧面）定位，
-  看 3D 窗口时声音偏一侧。尝试过 `AudioPlaybackCapture`→`AudioTrack` 克隆，实测 `rms=0`（读到全静音）后放弃；
-  另一个方向是关掉系统的「窗口中的空间音频」全局开关（设置 → 声音 → Spatial audio for windows），程序内未实现。
-- 源窗口自身只有 30fps（采集上限），90Hz 输出靠 smoothmotion 插帧。
-- 深度模型首次启动有几秒 GPU delegate 预热（偶发一次 draw 70ms）。
-- 仅 Quest 3 / Horizon OS SDK 207+ 验证；其它 Horizon OS 设备未测。
-- 深度模型推理在 GPU 上，与插帧共用 Adreno 740：实测功耗上去后 draw 偶尔抖动。
+## Known limitations / not done
 
-## 第三方与许可
+- **Audio**: the 3D window produces no sound of its own. Quest 3's "Spatial audio for windows" positions the 2D source window's sound at its physical spot (to one side), so the audio feels off to one side when looking at the 3D window. Tried `AudioPlaybackCapture`→`AudioTrack` cloning: it read pure silence (`rms=0`), so it was dropped. The other route is turning off the system's "Spatial audio for windows" global switch (Settings → Sound → Spatial audio for windows) — not implemented in-app.
+- The source window itself is 30 fps max (capture limit); 90 Hz output comes from smoothmotion interpolation.
+- The depth model's first launch takes a few seconds of GPU delegate warm-up (an occasional 70 ms draw).
+- Verified on Quest 3 / Horizon OS SDK 207+ only; other Horizon OS devices untested.
+- Depth inference runs on the GPU and shares the Adreno 740 with interpolation: draw time can jitter under load.
 
-- **ZipDepth** 深度模型：MIT，© Fabio Tosi — https://github.com/fabiotosi92/ZipDepth（转换自 Moonlight XR 的 fp16 资产）
-- **Moonlight XR**（Gilleece/moonlight-android-xr）：借鉴其深度滤波 / 视差 / occlusion 参数与 GLSL 思路
-- **smoothmotion-core**：Apache-2.0，Ivorisnoob — https://github.com/Ivorisnoob/smoothmotion-android（本地打了 1 行补丁）
-- **TensorFlow Lite / LiteRT**：Apache-2.0
-- Meta Horizon OS SDK（metavr-os-jsdk）
+## Third-party & licenses
+
+- **ZipDepth** depth model: MIT, © Fabio Tosi — https://github.com/fabiotosi92/ZipDepth (converted from Moonlight XR's fp16 assets)
+- **Moonlight XR** (Gilleece/moonlight-android-xr): depth filtering / parallax / occlusion parameters and GLSL ideas
+- **smoothmotion-core**: Apache-2.0, Ivorisnoob — https://github.com/Ivorisnoob/smoothmotion-android (locally patched, 1 line)
+- **TensorFlow Lite / LiteRT**: Apache-2.0
+- Meta Horizon OS SDK (metavr-os-jsdk)
 
 ## APK
 
-- 文件：`anyto3d-0.1-debug.apk`，23,622,318 bytes（debug 签名，仅供测试安装）
-- SHA256：`A2965FE3E04CE124E2FFCA2A85F5BDA008F0ADCAB6D2385EBD75959BA7D3CC15`
+- File: `anyto3d-0.1-debug.apk` — see [Releases](https://github.com/zhaochiqi-lgtm/anyto3d-quest3/releases)
+- Size: 23,622,318 bytes (debug-signed, for testing only)
+- SHA256: `A2965FE3E04CE124E2FFCA2A85F5BDA008F0ADCAB6D2385EBD75959BA7D3CC15`
