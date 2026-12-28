@@ -4,9 +4,19 @@
 
     <metavr:uses-metavr-sdk metavr:minSdkVersion="69" metavr:targetSdkVersion="207" />
 
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="horizonos.permission.USE_SCENE" />
+    <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS" />
+    <uses-permission android:name="android.permission.INTERACT_ACROSS_USERS_FULL" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <queries>
+        <package android:name="com.oculus.systemintelligence" />
+        <package android:name="com.oculus.horizonmediaplayer" />
+    </queries>
 
     <application
         android:label="anyto3d"
@@ -14,6 +24,62 @@
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:allowBackup="false"
         android:hardwareAccelerated="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode">
+            <layout android:defaultWidth="1000dp" android:defaultHeight="660dp"
+                android:minWidth="360dp" android:minHeight="320dp" />
+        </activity>
+
+        <activity
+            android:name=".CaptureTestActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode" />
+
+        <activity
+            android:name=".VirtualDisplayTestActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode" />
+
+        <activity
+            android:name=".DmVirtualDisplayActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode" />
+
+        <activity
+            android:name=".AudioProbeActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode" />
+
+        <activity
+            android:name=".Fmp4TestActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode" />
+
+        <activity
+            android:name=".WheelRecordActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode" />
+
+        <activity
+            android:name=".MirrorRecordActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode" />
+
+        <activity
+            android:name=".VideoTestActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode" />
 
         <activity
             android:name=".StereoMirrorActivity"
@@ -29,9 +95,45 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".DepthSysTestActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode" />
+
+        <activity
+            android:name=".DepthBindTestActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode" />
+
+        <activity
+            android:name=".SpatialifyTestActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode" />
+
+        <activity
+            android:name=".SpatialifyBufferTestActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode" />
+
+        <activity
+            android:name=".DepthModelProbeActivity"
+            android:exported="true"
+            android:resizeableActivity="true"
+            android:configChanges="screenSize|smallestScreenSize|orientation|keyboardHidden|keyboard|screenLayout|density|uiMode" />
+
         <service
             android:name=".CaptureFgService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection" />
+
+        <provider
+            android:name=".MirrorProvider"
+            android:authorities="dev.dsh.stereowindow.mirror"
+            android:exported="true"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>
